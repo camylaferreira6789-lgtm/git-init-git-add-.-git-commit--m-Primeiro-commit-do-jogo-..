@@ -1,0 +1,346 @@
+import React, { useState, useEffect, useCallback } from 'react';
+
+const ThirdSectorAccountingGame: React.FC = () => {
+  // Estado do jogo
+  const [gameState, setGameState] = useState<'playing' | 'gameOver' | 'win'>('playing');
+  const [playerPosition, setPlayerPosition] = useState({ x: 50, y: 250 });
+  const [showQuestion, setShowQuestion] = useState(false);
+  const [currentQuestion, setCurrentQuestion] = useState<number>(0);
+  const [currentObstacleIndex, setCurrentObstacleIndex] = useState<number>(-1);
+  const [clearedObstacles, setClearedObstacles] = useState<Set<number>>(new Set());
+
+  // Perguntas sobre contabilidade do terceiro setor
+  const questions = [
+    {
+      question: "Qual lei regula as parcerias entre o poder público e organizações da sociedade civil no terceiro setor?",
+      options: [
+        "Lei 13.019/2014 (MROSC - Marco Regulatório das Organizações da Sociedade Civil)",
+        "Lei 8.666/1993 (Lei de Licitações)",
+        "Lei 4.320/1964 (Normas de Finanças Públicas)",
+        "Lei 9.790/1999 (Qualificação de OSCIP)"
+      ],
+      correctAnswer: 0
+    },
+    {
+      question: "O que é a NBC T 16 no contexto da contabilidade do terceiro setor?",
+      options: [
+        "Norma Brasileira de Contabilidade Técnica para entidades sem fins lucrativos",
+        "Norma para controle de estoques em ONGs",
+        "Norma fiscal para tributação de doações",
+        "Norma de auditoria interna para associações"
+      ],
+      correctAnswer: 0
+    },
+    {
+      question: "Como as doações são registradas na contabilidade do terceiro setor?",
+      options: [
+        "Como receita patrimonial, aumentando o patrimônio líquido",
+        "Como despesa operacional imediata",
+        "Apenas como adiantamento de recursos",
+        "Como passivo circulante, a pagar aos doadores"
+      ],
+      correctAnswer: 0
+    },
+    {
+      question: "Qual é o principal objetivo da contabilidade no terceiro setor?",
+      options: [
+        "Garantir transparência e prestação de contas aos doadores e à sociedade",
+        "Maximizar lucros para reinvestimento",
+        "Reduzir custos tributários exclusivamente",
+        "Controlar apenas os gastos administrativos"
+      ],
+      correctAnswer: 0
+    }
+  ];
+
+  // Obstáculos posicionados no caminho (ajustados para y=250 para melhor encaixe na tela)
+  const obstacles = [
+    { x: 200, y: 250, width: 60, height: 60, index: 0 },
+    { x: 400, y: 250, width: 60, height: 60, index: 1 },
+    { x: 600, y: 250, width: 60, height: 60, index: 2 },
+    { x: 800, y: 250, width: 60, height: 60, index: 3 }
+  ];
+
+  const victoryPoint = { x: 1000, y: 250, width: 40, height: 40 };
+
+  // Verificar colisões
+  const checkCollision = useCallback(() => {
+    if (gameState !== 'playing' || showQuestion) return;
+
+    // Verificar colisão com obstáculos
+    for (const obstacle of obstacles) {
+      if (
+        !clearedObstacles.has(obstacle.index) &&
+        playerPosition.x < obstacle.x + obstacle.width &&
+        playerPosition.x + 40 > obstacle.x &&
+        playerPosition.y < obstacle.y + obstacle.height &&
+        playerPosition.y + 40 > obstacle.y
+      ) {
+        setCurrentObstacleIndex(obstacle.index);
+        setShowQuestion(true);
+        return;
+      }
+    }
+
+    // Verificar vitória (só após responder todas as perguntas)
+    if (
+      currentQuestion >= questions.length &&
+      playerPosition.x < victoryPoint.x + victoryPoint.width &&
+      playerPosition.x + 40 > victoryPoint.x &&
+      playerPosition.y < victoryPoint.y + victoryPoint.height &&
+      playerPosition.y + 40 > victoryPoint.y
+    ) {
+      setGameState('win');
+    }
+  }, [playerPosition, clearedObstacles, gameState, showQuestion, currentQuestion]);
+
+  // Movimento do jogador (ajustado limites de y para caber na tela h-96 ~384px)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (gameState !== 'playing' || showQuestion) return;
+
+      const moveAmount = 10;
+      setPlayerPosition(prev => {
+        let newX = prev.x;
+        let newY = prev.y;
+
+        switch (e.key) {
+          case 'ArrowUp':
+            newY = Math.max(100, prev.y - moveAmount); // Min y ajustado
+            break;
+          case 'ArrowDown':
+            newY = Math.min(300, prev.y + moveAmount); // Max y ajustado para caber na tela
+            break;
+          case 'ArrowLeft':
+            newX = Math.max(50, prev.x - moveAmount);
+            break;
+          case 'ArrowRight':
+            newX = Math.min(950, prev.x + moveAmount);
+            break;
+        }
+
+        return { x: newX, y: newY };
+      });
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [gameState, showQuestion]);
+
+  // Verificar colisões após movimento
+  useEffect(() => {
+    if (gameState === 'playing') {
+      checkCollision();
+    }
+  }, [playerPosition, gameState, checkCollision]);
+
+  // Lidar com resposta da pergunta
+  const handleAnswer = (answerIndex: number) => {
+    if (currentQuestion >= questions.length) return; // Proteção extra
+
+    const question = questions[currentQuestion];
+    if (question.correctAnswer === answerIndex) {
+      // Resposta correta: limpa obstáculo, avança pergunta, move jogador ligeiramente
+      setClearedObstacles(prev => new Set([...prev, currentObstacleIndex]));
+      setCurrentQuestion(prev => prev + 1);
+      setShowQuestion(false);
+      setPlayerPosition(prev => ({ ...prev, x: Math.min(950, prev.x + 20) })); // Move forward para evitar re-colisão
+    } else {
+      setGameState('gameOver');
+    }
+  };
+
+  // Reiniciar jogo
+  const restartGame = () => {
+    setGameState('playing');
+    setPlayerPosition({ x: 50, y: 250 });
+    setShowQuestion(false);
+    setCurrentQuestion(0);
+    setCurrentObstacleIndex(-1);
+    setClearedObstacles(new Set());
+  };
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-b from-blue-100 to-green-100 p-4">
+      <h1 className="text-3xl font-bold text-blue-800 mb-6">Sobrevivência na Contabilidade do Terceiro Setor</h1>
+      
+      <div className="relative w-full max-w-4xl h-96 bg-gradient-to-r from-green-200 to-blue-200 rounded-lg border-4 border-brown-600 overflow-hidden">
+        {/* Caminho */}
+        <div className="absolute bottom-0 w-full h-20 bg-yellow-200 border-t-4 border-brown-800"></div>
+        
+        {/* Personagem */}
+        <div
+          className="absolute transition-transform duration-200"
+          style={{ left: playerPosition.x, top: playerPosition.y }}
+        >
+          <img
+            src="https://placeholder-image-service.onrender.com/image/40x40?prompt=Cartoon%20girl%20character%20wearing%20a%20blue%20dress%20with%20red%20hair%20and%20smiling%20face&id=a36b0bd5-2a97-4847-949b-1ee0d45bf094"
+            alt="Personagem feminina com vestido azul e cabelo vermelho"
+            className="w-10 h-10"
+          />
+        </div>
+
+        {/* Obstáculos */}
+        {obstacles.map((obstacle) => (
+          <div
+            key={obstacle.index}
+            className={`absolute rounded-md flex items-center justify-center transition-opacity duration-300 ${
+              clearedObstacles.has(obstacle.index) ? 'bg-green-300 opacity-50' : 'bg-red-500'
+            }`}
+            style={{
+              left: obstacle.x,
+              top: obstacle.y,
+              width: obstacle.width,
+              height: obstacle.height
+            }}
+          >
+            <span className="text-white font-bold text-sm">{clearedObstacles.has(obstacle.index) ? '✓' : '?'}</span>
+          </div>
+        ))}
+
+        {/* Ponto de vitória */}
+        <div
+          className="absolute bg-green-500 rounded-full flex items-center justify-center"
+          style={{
+            left: victoryPoint.x,
+            top: victoryPoint.y,
+            width: victoryPoint.width,
+            height: victoryPoint.height
+          }}
+        >
+          <span className="text-white font-bold text-xs">🏆</span>
+        </div>
+
+        {/* Contador de perguntas respondidas */}
+        <div className="absolute top-4 left-4 bg-white px-3 py-1 rounded-full shadow-md">
+          <span className="text-blue-800 font-bold">
+            Perguntas: {currentQuestion}/{questions.length}
+          </span>
+        </div>
+      </div>
+
+      {/* Modal de Pergunta (com proteção contra índice inválido) */}
+      {showQuestion && currentQuestion < questions.length && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4">
+            <h2 className="text-xl font-bold text-blue-800 mb-4">
+              {questions[currentQuestion].question}
+            </h2>
+            <div className="space-y-3">
+              {questions[currentQuestion].options.map((option, index) => (
+                <button
+                  key={index}
+                  onClick={() => handleAnswer(index)}
+                  className="w-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-semibold py-3 px-4 rounded-lg transition-colors duration-200 text-left"
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tela de Game Over */}
+      {gameState === 'gameOver' && (
+        <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+          <div className="text-center">
+            <div className="text-6xl font-bold text-red-500 mb-4 animate-pulse">
+              GAME OVER
+            </div>
+            <p className="text-white text-xl mb-6">Resposta incorreta!</p>
+            <button
+              onClick={restartGame}
+              className="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg text-lg transition-colors duration-200"
+            >
+              Jogar Novamente
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tela de Vitória */}
+      {gameState === 'win' && (
+        <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+          <div className="text-center">
+            <div className="text-6xl font-bold text-green-500 mb-4">
+              🎉 VITÓRIA! 🎉
+            </div>
+            <p className="text-white text-xl mb-6">Você dominou a contabilidade do terceiro setor!</p>
+            <button
+              onClick={restartGame}
+              className="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg text-lg transition-colors duration-200"
+            >
+              Jogar Novamente
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Instruções */}
+      <div className="mt-6 bg-white p-4 rounded-lg shadow-md max-w-md">
+        <h3 className="font-bold text-blue-800 mb-2">Como jogar:</h3>
+        <p className="text-gray-700">• Use as setas do teclado para mover a personagem</p>
+        <p className="text-gray-700">• Enfrente os obstáculos vermelhos com pontos de interrogação respondendo corretamente</p>
+        <p className="text-gray-700">• Responda todas as 4 perguntas de contabilidade do terceiro setor</p>
+        <p className="text-gray-700">• Chegue até o troféu verde para vencer!</p>
+        <p className="text-gray-700 text-sm mt-2">Dica: Os obstáculos ficam verdes (✓) após serem superados.</p>
+      </div>
+
+      {/* Controles para mobile (desabilitados durante pergunta) */}
+      <div className="mt-6 grid grid-cols-3 gap-2 md:hidden">
+        <div></div>
+        <button
+          onClick={() => !showQuestion && setPlayerPosition(prev => ({ ...prev, y: Math.max(100, prev.y - 10) }))}
+          disabled={showQuestion || gameState !== 'playing'}
+          className={`p-4 rounded-lg font-bold transition-colors duration-200 ${
+            showQuestion || gameState !== 'playing' 
+              ? 'bg-gray-300 text-gray-500 cursor-not-allowed' 
+              : 'bg-blue-500 text-white hover:bg-blue-600'
+          }`}
+        >
+          ↑
+        </button>
+        <div></div>
+        <button
+          onClick={() => !showQuestion && setPlayerPosition(prev => ({ ...prev, x: Math.max(50, prev.x - 10) }))}
+          disabled={showQuestion || gameState !== 'playing'}
+          className={`p-4 rounded-lg font-bold transition-colors duration-200 ${
+            showQuestion || gameState !== 'playing' 
+              ? 'bg-gray-300 text-gray-500 cursor-not-allowed' 
+              : 'bg-blue-500 text-white hover:bg-blue-600'
+          }`}
+        >
+          ←
+        </button>
+        <div></div>
+        <button
+          onClick={() => !showQuestion && setPlayerPosition(prev => ({ ...prev, x: Math.min(950, prev.x + 10) }))}
+          disabled={showQuestion || gameState !== 'playing'}
+          className={`p-4 rounded-lg font-bold transition-colors duration-200 ${
+            showQuestion || gameState !== 'playing' 
+              ? 'bg-gray-300 text-gray-500 cursor-not-allowed' 
+              : 'bg-blue-500 text-white hover:bg-blue-600'
+          }`}
+        >
+          →
+        </button>
+        <div></div>
+        <button
+          onClick={() => !showQuestion && setPlayerPosition(prev => ({ ...prev, y: Math.min(300, prev.y + 10) }))}
+          disabled={showQuestion || gameState !== 'playing'}
+          className={`p-4 rounded-lg font-bold transition-colors duration-200 ${
+            showQuestion || gameState !== 'playing' 
+              ? 'bg-gray-300 text-gray-500 cursor-not-allowed' 
+              : 'bg-blue-500 text-white hover:bg-blue-600'
+          }`}
+        >
+          ↓
+        </button>
+        <div></div>
+      </div>
+    </div>
+  );
+};
+
+export default ThirdSectorAccountingGame;
